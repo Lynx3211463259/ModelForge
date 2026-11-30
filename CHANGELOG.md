@@ -30,7 +30,7 @@ this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 - LoRA merge and workflow DAG scheduling are not implemented yet; their settings
   and tables are reserved for the next iteration.
 
-## [1.1.0-beta.2] - 2026-11-25
+## [1.0.1-beta.2] - 2026-11-25
 
 ### Added
 
@@ -50,7 +50,7 @@ this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
   locked until the last dialog closes, and focus returns to the previous control.
 
 
-## [1.1.0-beta.1] - 2026-11-24
+## [1.0.1-beta.1] - 2026-11-24
 
 ### Added
 

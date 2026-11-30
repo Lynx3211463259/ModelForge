@@ -1,10 +1,10 @@
-# ModelForge 1.1.0-beta.2
+# ModelForge 1.0.1-beta.2
 
 发布日期：2026-11-25
-上一个版本：[1.1.0-beta.1](https://github.com/Lynx3211463259/ModelForge/releases/tag/v1.1.0-beta.1)
-完整提交范围：`v1.1.0-beta.1..v1.1.0-beta.2`
+上一个版本：[1.0.1-beta.1](https://github.com/Lynx3211463259/ModelForge/releases/tag/v1.0.1-beta.1)
+完整提交范围：`v1.0.1-beta.1..v1.0.1-beta.2`
 
-> **这是预发布版本（Pre-release）。** 建议先阅读 1.1.0-beta.1 的发布说明了解数据集下载、
+> **这是预发布版本（Pre-release）。** 建议先阅读 1.0.1-beta.1 的发布说明了解数据集下载、
 > 多后端并装、离线资源库、依赖自检与启动更新检查。beta.2 聚焦量化体积估算、弹窗交互修复
 > 与平台范围收敛，不包含新的依赖或运行时格式变更。
 
@@ -22,7 +22,7 @@
   弹窗现在共享一个层级栈，后打开的永远置顶；Esc 只关闭最上层；滚动锁持续到最后一层关闭；
   关闭后焦点回到触发按钮。
 - 修复预发布版本无法找到自身安装包（`ASSET_NOT_FOUND`）的问题：更新检查优先按完整版本
-  （`1.1.0-beta.x`）匹配资产，再回退数字版本。
+  （`1.0.1-beta.x`）匹配资产，再回退数字版本。
 
 ## 平台范围
 
@@ -44,27 +44,27 @@ Choose the archive for your operating system and architecture. All builds are ZI
 
 ### Windows
 
-- [Windows x64 — portable](https://github.com/Lynx3211463259/ModelForge/releases/download/v1.1.0-beta.2/ModelForge-1.1.0-beta.2-win64.zip)
+- [Windows x64 — portable](https://github.com/Lynx3211463259/ModelForge/releases/download/v1.0.1-beta.2/ModelForge-1.0.1-beta.2-win64.zip)
 
 ### macOS
 
-- [macOS Apple Silicon (arm64)](https://github.com/Lynx3211463259/ModelForge/releases/download/v1.1.0-beta.2/ModelForge-1.1.0-beta.2-macos-arm64.zip)
-- [macOS Intel (x64)](https://github.com/Lynx3211463259/ModelForge/releases/download/v1.1.0-beta.2/ModelForge-1.1.0-beta.2-macos-x64.zip)
+- [macOS Apple Silicon (arm64)](https://github.com/Lynx3211463259/ModelForge/releases/download/v1.0.1-beta.2/ModelForge-1.0.1-beta.2-macos-arm64.zip)
+- [macOS Intel (x64)](https://github.com/Lynx3211463259/ModelForge/releases/download/v1.0.1-beta.2/ModelForge-1.0.1-beta.2-macos-x64.zip)
 
 ### Linux
 
-- [Linux x64 (static musl)](https://github.com/Lynx3211463259/ModelForge/releases/download/v1.1.0-beta.2/ModelForge-1.1.0-beta.2-linux-x64.zip)
-- [Linux arm64 (static musl)](https://github.com/Lynx3211463259/ModelForge/releases/download/v1.1.0-beta.2/ModelForge-1.1.0-beta.2-linux-arm64.zip)
+- [Linux x64 (static musl)](https://github.com/Lynx3211463259/ModelForge/releases/download/v1.0.1-beta.2/ModelForge-1.0.1-beta.2-linux-x64.zip)
+- [Linux arm64 (static musl)](https://github.com/Lynx3211463259/ModelForge/releases/download/v1.0.1-beta.2/ModelForge-1.0.1-beta.2-linux-arm64.zip)
 
 ### Android
 
-- [Android arm64 (Termux)](https://github.com/Lynx3211463259/ModelForge/releases/download/v1.1.0-beta.2/ModelForge-1.1.0-beta.2-android-arm64.zip)
-- [Android x64 (Termux)](https://github.com/Lynx3211463259/ModelForge/releases/download/v1.1.0-beta.2/ModelForge-1.1.0-beta.2-android-x64.zip)
+- [Android arm64 (Termux)](https://github.com/Lynx3211463259/ModelForge/releases/download/v1.0.1-beta.2/ModelForge-1.0.1-beta.2-android-arm64.zip)
+- [Android x64 (Termux)](https://github.com/Lynx3211463259/ModelForge/releases/download/v1.0.1-beta.2/ModelForge-1.0.1-beta.2-android-x64.zip)
 
 ### openEuler
 
-- [openEuler x64 (static musl)](https://github.com/Lynx3211463259/ModelForge/releases/download/v1.1.0-beta.2/ModelForge-1.1.0-beta.2-openeuler-x64.zip)
-- [openEuler arm64 (static musl)](https://github.com/Lynx3211463259/ModelForge/releases/download/v1.1.0-beta.2/ModelForge-1.1.0-beta.2-openeuler-arm64.zip)
+- [openEuler x64 (static musl)](https://github.com/Lynx3211463259/ModelForge/releases/download/v1.0.1-beta.2/ModelForge-1.0.1-beta.2-openeuler-x64.zip)
+- [openEuler arm64 (static musl)](https://github.com/Lynx3211463259/ModelForge/releases/download/v1.0.1-beta.2/ModelForge-1.0.1-beta.2-openeuler-arm64.zip)
 
 
 Verify your download with `SHA256SUMS.txt` in the Assets section below.

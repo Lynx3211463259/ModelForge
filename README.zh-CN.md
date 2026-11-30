@@ -6,7 +6,7 @@
 
 ModelForge 是一个以 **C++ 为核心后端、Web UI 为交互界面** 的本地 AI 模型转换与管理平台。重点不是演示一个转换脚本，而是把模型扫描、真实子进程、任务队列、实时事件、证据化日志和产物验证组织成一套可运行软件。
 
-> 当前版本：`1.0.0`（跨平台：Windows/Linux/macOS/Android(Termux)/openEuler 独立构建产物）。（新增 Hugging Face 下载中心；llama.cpp 改为官方 release 原样分发，并新增运行引擎的版本识别与更新下载）。已验证 Windows 11 + MinGW-w64 GCC 16.2.0 + llama.cpp 官方发行版转换链。Linux/macOS 的进程与文件代码已提供，但本版本未在对应环境实测。
+> 当前版本：`1.0.1-beta.2`（跨平台：Windows/Linux/macOS/Android(Termux)/openEuler 独立构建产物）。（新增 Hugging Face 下载中心；llama.cpp 改为官方 release 原样分发，并新增运行引擎的版本识别与更新下载）。已验证 Windows 11 + MinGW-w64 GCC 16.2.0 + llama.cpp 官方发行版转换链。Linux/macOS 的进程与文件代码已提供，但本版本未在对应环境实测。
 
 ![ModelForge](docs/images/dashboard.png)
 
