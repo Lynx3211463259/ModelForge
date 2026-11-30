@@ -515,6 +515,81 @@ onMounted(async () => { await app.init(); await refreshVersion(); await load() }
       </div>
     </div>
 
+
+    <div class="card" style="margin-top: 14px">
+      <div class="card-header">
+        <div>
+          <div class="card-title">{{ t('运维与交付') }}</div>
+          <div class="card-subtitle">{{ t('产物归档、批量操作、imatrix、GGUF 编辑、存储分析、任务暂停、LoRA 合并与工作流调度的默认参数。') }}</div>
+        </div>
+      </div>
+      <div class="card-body">
+        <div class="setting-group-title">{{ t('产物交付') }}</div>
+        <div class="grid grid-2" style="gap: 8px 14px">
+          <label class="check"><input v-model="form.artifactAutoVerify" type="checkbox" /><span>{{ t('任务完成后自动计算 SHA256') }}</span></label>
+          <label class="check"><input v-model="form.artifactAutoArchive" type="checkbox" /><span>{{ t('校验后自动归档为 ZIP') }}</span></label>
+          <div class="field"><label class="field-label">{{ t('产物归档目录（空 = data/artifacts）') }}</label><input v-model="form.artifactDir" class="input mono" /></div>
+          <div class="field"><label class="field-label">{{ t('产物保留天数') }}</label><input v-model.number="form.artifactRetentionDays" class="input" type="number" min="1" max="3650" /></div>
+        </div>
+
+        <div class="setting-group-title" style="margin-top: 14px">{{ t('模型库批量操作') }}</div>
+        <div class="grid grid-2" style="gap: 8px 14px">
+          <label class="check"><input v-model="form.batchOpsEnabled" type="checkbox" /><span>{{ t('启用批量标签/移动/删除') }}</span></label>
+          <label class="check"><input v-model="form.batchDeleteToTrash" type="checkbox" /><span>{{ t('删除文件时先移入回收站') }}</span></label>
+          <div class="field"><label class="field-label">{{ t('回收站目录（空 = data/trash）') }}</label><input v-model="form.trashDir" class="input mono" /></div>
+          <div class="field"><label class="field-label">{{ t('回收站保留天数') }}</label><input v-model.number="form.trashRetentionDays" class="input" type="number" min="1" max="3650" /></div>
+          <div class="field"><label class="field-label">{{ t('单次批量上限') }}</label><input v-model.number="form.batchMaxItems" class="input" type="number" min="1" max="5000" /></div>
+        </div>
+
+        <div class="setting-group-title" style="margin-top: 14px">{{ t('imatrix 校准') }}</div>
+        <div class="grid grid-2" style="gap: 8px 14px">
+          <label class="check"><input v-model="form.imatrixEnabled" type="checkbox" /><span>{{ t('允许 IQ 量化生成/复用 imatrix') }}</span></label>
+          <div class="field"><label class="field-label">{{ t('llama-imatrix 路径') }}</label><input v-model="form.llamaImatrixPath" class="input mono" /></div>
+          <div class="field"><label class="field-label">{{ t('默认校准文本') }}</label><input v-model="form.imatrixDataset" class="input mono" /></div>
+          <div class="field"><label class="field-label">{{ t('默认上下文') }}</label><input v-model.number="form.imatrixContext" class="input" type="number" min="64" max="131072" /></div>
+          <div class="field"><label class="field-label">{{ t('默认 chunks') }}</label><input v-model.number="form.imatrixChunks" class="input" type="number" min="1" max="4096" /></div>
+        </div>
+
+        <div class="setting-group-title" style="margin-top: 14px">{{ t('GGUF 元数据编辑') }}</div>
+        <div class="grid grid-2" style="gap: 8px 14px">
+          <label class="check"><input v-model="form.ggufEditEnabled" type="checkbox" /><span>{{ t('允许写回元数据（写入前自动备份）') }}</span></label>
+          <div class="field"><label class="field-label">{{ t('gguf-py 路径（空 = 自动探测）') }}</label><input v-model="form.ggufPythonPath" class="input mono" /></div>
+          <div class="field"><label class="field-label">{{ t('备份目录（空 = 原文件旁 .bak）') }}</label><input v-model="form.ggufBackupDir" class="input mono" /></div>
+        </div>
+
+        <div class="setting-group-title" style="margin-top: 14px">{{ t('存储分析') }}</div>
+        <div class="grid grid-2" style="gap: 8px 14px">
+          <label class="check"><input v-model="form.storageScanEnabled" type="checkbox" /><span>{{ t('启用扫描') }}</span></label>
+          <div class="field"><label class="field-label">{{ t('哈希模式') }}</label>
+            <select v-model="form.storageHashMode" class="select"><option value="quick">{{ t('快速（大小 + 首尾采样）') }}</option><option value="full">{{ t('全量 SHA256') }}</option></select>
+          </div>
+          <div class="field"><label class="field-label">{{ t('最大扫描文件数') }}</label><input v-model.number="form.storageMaxFiles" class="input" type="number" min="100" max="200000" /></div>
+          <div class="field"><label class="field-label">{{ t('重复检测最小体积 (MB)') }}</label><input v-model.number="form.duplicateMinSizeMb" class="input" type="number" min="1" /></div>
+        </div>
+
+        <div class="setting-group-title" style="margin-top: 14px">{{ t('任务生命周期 / LoRA 合并 / 工作流') }}</div>
+        <div class="grid grid-2" style="gap: 8px 14px">
+          <label class="check"><input v-model="form.allowSuspendRunning" type="checkbox" /><span>{{ t('允许暂停运行中的任务') }}</span></label>
+          <label class="check"><input v-model="form.resumeFromStage" type="checkbox" /><span>{{ t('失败重试优先从可用阶段继续') }}</span></label>
+          <div class="field"><label class="field-label">{{ t('合并输出目录（空 = 默认输出目录）') }}</label><input v-model="form.mergeOutputDir" class="input mono" /></div>
+          <div class="field"><label class="field-label">{{ t('合并精度') }}</label>
+            <select v-model="form.mergeDtype" class="select"><option value="f16">F16</option><option value="bf16">BF16</option><option value="f32">F32</option></select>
+          </div>
+          <div class="field"><label class="field-label">{{ t('合并内存上限 (GB)') }}</label><input v-model.number="form.mergeMaxMemoryGb" class="input" type="number" min="1" max="1024" /></div>
+          <label class="check"><input v-model="form.workflowSchedulerEnabled" type="checkbox" /><span>{{ t('启用工作流定时调度') }}</span></label>
+          <div class="field"><label class="field-label">{{ t('工作流最大并发') }}</label><input v-model.number="form.workflowMaxConcurrent" class="input" type="number" min="1" max="4" /></div>
+          <div class="field"><label class="field-label">{{ t('节点默认重试次数') }}</label><input v-model.number="form.workflowDefaultRetries" class="input" type="number" min="0" max="10" /></div>
+        </div>
+
+        <div class="setting-group-title" style="margin-top: 14px">{{ t('权限限制') }}</div>
+        <div class="grid grid-2" style="gap: 8px 14px">
+          <label class="check"><input v-model="form.destructiveOpsEnabled" type="checkbox" /><span>{{ t('允许删除/移动/写回等破坏性操作') }}</span></label>
+          <div class="field"><label class="field-label">{{ t('确认令牌（空 = 不校验）') }}</label><input v-model="form.opsConfirmToken" class="input mono" /></div>
+        </div>
+        <div class="field-hint">{{ t('设置确认令牌后，删除、移动、GGUF 写回等操作需要在请求头 X-Ops-Token 中提供该值；Web UI 会提示输入。') }}</div>
+      </div>
+    </div>
+
     <DirectoryPicker v-model="dirPickerOpen" :initial-path="dirPickerInitial" @select="onDirSelected" />
     <FilePicker v-model="filePickerOpen" mode="file" :initial-path="filePickerInitial" @select="onFileSelected" />
 

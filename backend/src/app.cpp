@@ -121,6 +121,8 @@ bool App::initialize(std::string& error) {
     events_.reset(new EventHub());
     tasks_.reset(new TaskManager(*db_, *settings_, *converter_, *events_));
     system_.reset(new SystemService(*db_, *settings_, *converter_, *tasks_));
+    ops_.reset(new OperationsService(*db_, *settings_, *system_, *tasks_, *events_));
+    tasks_->setCompletionHook([this](const std::string& taskId) { ops_->syncTaskArtifacts(taskId); });
     downloads_.reset(new DownloadManager(*db_, *settings_, *system_, *events_));
     llama_.reset(new LlamaRuntimeService(*settings_));
     quality_.reset(new QualityService(*db_, *settings_, *system_, *events_));
@@ -131,7 +133,7 @@ bool App::initialize(std::string& error) {
     ws_.reset(new WsServer());
     update_.reset(new UpdateService(runtimeBase, runtimeBase / "temp"));
     api_.reset(new ApiServer(*settings_, *converter_, *tasks_, *system_, *downloads_, *llama_, *quality_, *watch_,
-                             *events_, *ws_, *update_, *library_, *health_));
+                             *events_, *ws_, *update_, *library_, *health_, *ops_));
     initialized_ = true;
     Logger::instance().info("ModelForge " + std::string(MODELEFORGE_VERSION) + " initialized at " + pathToUtf8(options_.root));
     Logger::instance().info("Runtime data directory: " + pathToUtf8(runtimeBase));

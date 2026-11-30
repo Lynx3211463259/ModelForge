@@ -46,6 +46,8 @@ struct ProcessOptions {
     // conversion task never reports host-wide numbers as its own usage.
     std::function<void(const ProcessSample& sample)> onSample;
     std::function<void()> onTick;
+    // Receives the child pid right after spawn so callers can suspend/resume it.
+    std::function<void(int64_t pid)> onStart;
 };
 
 class ProcessRunner {

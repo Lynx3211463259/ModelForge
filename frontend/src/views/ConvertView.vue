@@ -14,9 +14,17 @@ import DirectoryPicker from '../components/DirectoryPicker.vue'
 const route = useRoute()
 const app = useAppStore()
 const dirPickerOpen = ref(false)
+const imatrixPickerOpen = ref(false)
+const datasetPickerOpen = ref(false)
 
 function onOutputDirectory(path: string) {
   form.value.outputDir = path
+}
+function onImatrixFile(path: string) {
+  form.value.imatrixPath = path
+}
+function onCalibrationFile(path: string) {
+  form.value.calibrationDataset = path
 }
 
 const models = ref<Model[]>([])
@@ -45,7 +53,12 @@ const form = ref({
   noLazy: false,
   verify: true,
   deepVerify: false,
-  computeSha256: true
+  computeSha256: true,
+  useImatrix: false,
+  imatrixPath: '',
+  calibrationDataset: '',
+  imatrixContext: 0,
+  imatrixChunks: 0
 })
 
 const activeTask = ref<Task | null>(null)
@@ -536,6 +549,42 @@ onUnmounted(() => {
             </div>
           </div>
 
+          <div v-if="form.quantType && app.capabilities?.imatrixAvailable" class="field" style="margin-top: 10px">
+            <label class="check">
+              <input v-model="form.useImatrix" type="checkbox" />
+              <span>{{ t('使用 imatrix 校准') }}<small>{{ t('IQ 系列低比特量化建议启用；可复用已有 .imatrix，或指定校准文本现场生成。') }}</small></span>
+            </label>
+            <div v-if="form.useImatrix" class="grid grid-2" style="gap: 8px 14px; margin-top: 8px">
+              <div class="field">
+                <label class="field-label">{{ t('复用已有 imatrix（可选）') }}</label>
+                <div class="input-with-button">
+                  <input v-model="form.imatrixPath" class="input mono" placeholder="C://models//calibration.imatrix" />
+                  <button class="btn btn-sm" @click="imatrixPickerOpen = true">{{ t('浏览') }}</button>
+                </div>
+              </div>
+              <div class="field">
+                <label class="field-label">{{ t('校准文本（生成 imatrix 时必填）') }}</label>
+                <div class="input-with-button">
+                  <input v-model="form.calibrationDataset" class="input mono" placeholder="C://datasets//calibration.txt" />
+                  <button class="btn btn-sm" @click="datasetPickerOpen = true">{{ t('浏览') }}</button>
+                </div>
+              </div>
+              <div class="field">
+                <label class="field-label">{{ t('校准上下文（0 = 跟随设置）') }}</label>
+                <input v-model.number="form.imatrixContext" class="input" type="number" min="0" max="131072" />
+              </div>
+              <div class="field">
+                <label class="field-label">{{ t('校准 chunks（0 = 跟随设置）') }}</label>
+                <input v-model.number="form.imatrixChunks" class="input" type="number" min="0" max="4096" />
+              </div>
+            </div>
+            <div class="field-hint">{{ t('未填写 imatrix 文件时将调用 llama-imatrix 生成，产物会登记到交付页。') }}</div>
+          </div>
+          <div v-else-if="form.quantType" class="notice warning">
+            <Icon name="warning" :size="14" class="notice-icon" />
+            <div>{{ t('未检测到 llama-imatrix；IQ 低比特量化将跳过校准，质量可能下降。可在设置中配置工具路径。') }}</div>
+          </div>
+
           <div class="section-label">{{ t('行为') }}</div>
           <div class="grid grid-2" style="gap: 8px 14px">
             <label class="check"><input v-model="form.overwrite" type="checkbox" /><span>{{ t('覆盖已有输出') }}<small>{{ t('旧文件会先备份，失败时恢复') }}</small></span></label>
@@ -663,5 +712,7 @@ onUnmounted(() => {
     </div>
 
     <DirectoryPicker v-model="dirPickerOpen" :initial-path="form.outputDir" @select="onOutputDirectory" />
+    <DirectoryPicker v-model="imatrixPickerOpen" mode="file" title="选择 imatrix 文件" @select="onImatrixFile" />
+    <DirectoryPicker v-model="datasetPickerOpen" mode="file" title="选择校准文本" @select="onCalibrationFile" />
   </div>
 </template>

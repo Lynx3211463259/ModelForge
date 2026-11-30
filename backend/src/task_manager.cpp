@@ -9,12 +9,15 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cerrno>
+#include <cstring>
 #include <fstream>
 #include <set>
 #include <sstream>
 
 #ifdef _WIN32
 #include <windows.h>
+#include <tlhelp32.h>
 #else
 #include <fcntl.h>
 #include <sys/file.h>
@@ -22,6 +25,40 @@
 #endif
 
 namespace mf {
+
+
+#ifdef _WIN32
+bool setProcessTreeSuspended(int64_t pid, bool suspend, std::string& error) {
+    HANDLE snapshot = CreateToolhelp32Snapshot(TH32CS_SNAPTHREAD, 0);
+    if (snapshot == INVALID_HANDLE_VALUE) { error = "无法枚举进程线程"; return false; }
+    THREADENTRY32 entry{};
+    entry.dwSize = sizeof(entry);
+    int changed = 0;
+    if (Thread32First(snapshot, &entry)) {
+        do {
+            if (entry.th32OwnerProcessID != static_cast<DWORD>(pid)) continue;
+            HANDLE thread = OpenThread(THREAD_SUSPEND_RESUME, FALSE, entry.th32ThreadID);
+            if (!thread) continue;
+            if (suspend) SuspendThread(thread);
+            else ResumeThread(thread);
+            CloseHandle(thread);
+            ++changed;
+        } while (Thread32Next(snapshot, &entry));
+    }
+    CloseHandle(snapshot);
+    if (!changed) { error = "未找到可控制的子进程线程"; return false; }
+    return true;
+}
+#else
+bool setProcessTreeSuspended(int64_t pid, bool suspend, std::string& error) {
+    if (pid <= 0) { error = "无效进程号"; return false; }
+    if (kill(-static_cast<pid_t>(pid), suspend ? SIGSTOP : SIGCONT) != 0) {
+        error = std::string("信号发送失败: ") + std::strerror(errno);
+        return false;
+    }
+    return true;
+}
+#endif
 
 namespace {
 std::string levelForLine(const std::string& line, bool isError) {
@@ -104,6 +141,7 @@ std::string stageLabel(const std::string& stage) {
     if (stage == "CHECKING") return "检查模型";
     if (stage == "LOADING_CONFIG") return "加载配置";
     if (stage == "CONVERTING") return "权重转换与 GGUF 写入";
+    if (stage == "CALIBRATING") return "imatrix 校准";
     if (stage == "QUANTIZING") return "量化处理";
     if (stage == "VERIFYING") return "文件验证";
     if (stage == "COMPLETED") return "转换完成";
@@ -437,6 +475,7 @@ std::string TaskManager::classifyError(const std::string& text, int exitCode, co
         lower.find("not supported") != std::string::npos) return "ARCH_UNSUPPORTED";
     if (lower.find("permission denied") != std::string::npos || lower.find("access is denied") != std::string::npos) return "OUTPUT_DIR_UNWRITABLE";
     if (lower.find("invalid magic") != std::string::npos || lower.find("gguf") != std::string::npos) return "GGUF_VERIFY_FAILED";
+    if (stage == "CALIBRATING") return "IMATRIX_FAILED";
     if (stage == "QUANTIZING") return "QUANTIZATION_FAILED";
     if (exitCode != 0) return "PROCESS_EXITED";
     return "UNKNOWN_ERROR";
@@ -453,6 +492,7 @@ std::string TaskManager::errorSuggestion(const std::string& code) const {
                "语音/多模态模型请使用其官方推理代码或对应的 GGUF 引擎；ModelForge 不会生成可能损坏的 GGUF。";
     }
     if (code == "QUANTIZATION_FAILED") return "确认量化类型与模型匹配，检查 llama-quantize 版本；尝试从更高精度中间 GGUF 重新量化。";
+    if (code == "IMATRIX_FAILED") return "检查校准文本编码与 llama-imatrix 路径；也可复用已有 .imatrix 文件跳过校准。";
     if (code == "CONVERTER_MISSING" || code == "QUANTIZER_MISSING") return "在设置页配置有效的 llama.cpp 工具路径。";
     if (code == "GGUF_VERIFY_FAILED") return "保留中间文件，检查磁盘完整性与工具退出日志；不要使用损坏的 GGUF。";
     if (code == "OUTPUT_EXISTS") return "启用覆盖，或修改输出名称。";
@@ -593,6 +633,7 @@ void TaskManager::runTask(const std::string& id) {
         const int convertEnd = rt->task.params.quantType.empty() ? 82 : 55;
         convert.onTick = [&] { fileTick(convertTarget, intermediateEstimate, 12, convertEnd - 12, "权重转换中"); };
         convert.onSample = [&](const ProcessSample& sample) { resourceTracker.sample(sample); };
+        convert.onStart = [&](int64_t pid) { rt->pid.store(pid); };
         resourceTracker.begin("CONVERTING");
         const ProcessResult convertResult = ProcessRunner::run(convert);
         resourceTracker.commit();
@@ -631,6 +672,69 @@ void TaskManager::runTask(const std::string& id) {
         updateProgress(rt, convertEnd, "measured", "中间 GGUF 已写入并通过结构检查", intermediateInfo.fileSize, intermediateInfo.fileSize);
         appendLog(rt, "INFO", "中间 GGUF 完成: " + pathToUtf8(convertTarget) + " · " + humanBytes(intermediateInfo.fileSize));
 
+        std::string imatrixFile = rt->task.params.imatrixPath;
+        if (rt->task.params.useImatrix && !rt->task.params.quantType.empty()) {
+            if (rt->cancel.load()) {
+                restoreBackup();
+                finishTask(rt, "CANCELED", "CANCELED", "CANCELLED", "用户取消了任务");
+                release();
+                return;
+            }
+            if (imatrixFile.empty()) {
+                const AppSettings cfg = settings_.get();
+                std::string tool = cfg.llamaImatrixPath;
+                if (tool.empty() && !cfg.quantizePath.empty()) {
+                    const fs::path sibling = pathFromUtf8(cfg.quantizePath).parent_path() /
+#ifdef _WIN32
+                        "llama-imatrix.exe";
+#else
+                        "llama-imatrix";
+#endif
+                    if (fs::is_regular_file(sibling, ec)) tool = pathToUtf8(sibling);
+                }
+                const std::string dataset = !rt->task.params.calibrationDataset.empty()
+                    ? rt->task.params.calibrationDataset : cfg.imatrixDataset;
+                imatrixFile = pathToUtf8(pathFromUtf8(rt->task.params.outputDir) /
+                    (rt->task.params.outputName + "." + rt->task.params.quantType + ".imatrix"));
+                updateStatus(rt, "RUNNING", "CALIBRATING", "调用 llama-imatrix 生成校准矩阵");
+                appendLog(rt, "INFO", "开始 imatrix 校准: " + dataset + " → " + imatrixFile);
+                ProcessOptions calibration;
+                calibration.executable = tool;
+                calibration.args = {"-m", pathToUtf8(intermediate), "-f", dataset, "-o", imatrixFile};
+                const int ctx = rt->task.params.imatrixContext > 0 ? rt->task.params.imatrixContext : cfg.imatrixContext;
+                const int chunks = rt->task.params.imatrixChunks > 0 ? rt->task.params.imatrixChunks : cfg.imatrixChunks;
+                calibration.args.push_back("-c");
+                calibration.args.push_back(std::to_string(ctx));
+                calibration.args.push_back("--chunks");
+                calibration.args.push_back(std::to_string(chunks));
+                calibration.cancelFlag = &rt->cancel;
+                calibration.workingDirectory = pathFromUtf8(rt->task.params.outputDir);
+                calibration.onLine = [&](const std::string& line, bool isError) {
+                    appendLog(rt, levelForLine(line, isError), line);
+                };
+                calibration.onTick = [&] { updateProgress(rt, 56, "indeterminate", "imatrix 校准中"); };
+                calibration.onSample = [&](const ProcessSample& sample) { resourceTracker.sample(sample); };
+                calibration.onStart = [&](int64_t pid) { rt->pid.store(pid); };
+                resourceTracker.begin("CALIBRATING");
+                const ProcessResult calibrationResult = ProcessRunner::run(calibration);
+                resourceTracker.commit();
+                if (calibrationResult.canceled || rt->cancel.load()) {
+                    finishTask(rt, "CANCELED", "CANCELED", "CANCELLED", "用户取消了 imatrix 校准");
+                    release();
+                    return;
+                }
+                if (!calibrationResult.started || calibrationResult.exitCode != 0 ||
+                    !fs::is_regular_file(pathFromUtf8(imatrixFile), ec)) {
+                    finishTask(rt, "FAILED", "FAILED", "IMATRIX_FAILED",
+                               "imatrix 校准失败，退出码 " + std::to_string(calibrationResult.exitCode));
+                    release();
+                    return;
+                }
+                appendLog(rt, "INFO", "imatrix 已生成: " + imatrixFile);
+                db_.query("UPDATE conversion_tasks SET imatrix_path=? WHERE id=?", {imatrixFile, rt->task.id});
+            }
+            updateProgress(rt, 58, "indeterminate", "imatrix 就绪，开始量化");
+        }
         if (!rt->task.params.quantType.empty()) {
             if (rt->cancel.load()) {
                 restoreBackup();
@@ -644,13 +748,21 @@ void TaskManager::runTask(const std::string& id) {
                       std::to_string(rt->task.params.threads));
             ProcessOptions quantize;
             quantize.executable = s.quantizePath;
-            quantize.args = {pathToUtf8(intermediate), pathToUtf8(final), rt->task.params.quantType,
-                             std::to_string(rt->task.params.threads)};
+            quantize.args.clear();
+            if (!imatrixFile.empty()) {
+                quantize.args.push_back("--imatrix");
+                quantize.args.push_back(imatrixFile);
+            }
+            quantize.args.push_back(pathToUtf8(intermediate));
+            quantize.args.push_back(pathToUtf8(final));
+            quantize.args.push_back(rt->task.params.quantType);
+            quantize.args.push_back(std::to_string(rt->task.params.threads));
             quantize.cancelFlag = &rt->cancel;
             quantize.workingDirectory = pathFromUtf8(rt->task.params.outputDir);
             quantize.onLine = [&](const std::string& line, bool isError) { appendLog(rt, levelForLine(line, isError), line); };
             quantize.onTick = [&] { fileTick(final, finalEstimate, 58, 34, "量化输出中"); };
             quantize.onSample = [&](const ProcessSample& sample) { resourceTracker.sample(sample); };
+            quantize.onStart = [&](int64_t pid) { rt->pid.store(pid); };
             resourceTracker.begin("QUANTIZING");
             const ProcessResult quantResult = ProcessRunner::run(quantize);
             resourceTracker.commit();
@@ -812,6 +924,13 @@ void TaskManager::finishTask(const std::shared_ptr<Runtime>& rt, const std::stri
     }
     events_.publish(json{{"type", status == "SUCCEEDED" ? "task.completed" : (status == "FAILED" ? "task.failed" : "task.canceled")},
                          {"taskId", copy.id}, {"task", copy.toJson()}});
+    if (status == "SUCCEEDED" && completionHook_) {
+        try { completionHook_(copy.id); } catch (...) { /* artifact registration is best-effort */ }
+    }
+}
+
+void TaskManager::setCompletionHook(std::function<void(const std::string&)> hook) {
+    completionHook_ = std::move(hook);
 }
 
 json TaskManager::listTasks(const std::string& status, const std::string& modelId, int limit) {
@@ -928,6 +1047,48 @@ bool TaskManager::pauseTask(const std::string& id, std::string& error) {
     auto rt = findRuntime(id);
     if (rt) { std::lock_guard<std::mutex> lock(mutex_); rt->task.status = "PAUSED"; rt->task.stage = "PAUSED"; }
     events_.publish(json{{"type", "task.status"}, {"taskId", id}, {"status", "PAUSED"}});
+    return true;
+}
+
+
+bool TaskManager::suspendTask(const std::string& id, std::string& error) {
+    const AppSettings s = settings_.get();
+    if (!s.allowSuspendRunning) { error = "运行中任务暂停已在设置中关闭"; return false; }
+    auto rt = findRuntime(id);
+    if (!rt) { error = "任务不在运行中"; return false; }
+    {
+        std::lock_guard<std::mutex> lock(mutex_);
+        if (rt->task.status != "RUNNING") { error = "只有运行中的任务可以暂停"; return false; }
+    }
+    const int64_t pid = rt->pid.load();
+    if (pid <= 0) { error = "子进程尚未启动，无法暂停"; return false; }
+    if (!setProcessTreeSuspended(pid, true, error)) return false;
+    {
+        std::lock_guard<std::mutex> lock(mutex_);
+        rt->task.status = "SUSPENDED";
+    }
+    db_.query("UPDATE conversion_tasks SET status='SUSPENDED',paused_at=? WHERE id=?", {nowMs(), id});
+    appendLog(rt, "WARNING", "任务已暂停（子进程已挂起），恢复后继续当前阶段");
+    events_.publish(json{{"type", "task.status"}, {"taskId", id}, {"status", "SUSPENDED"}});
+    return true;
+}
+
+bool TaskManager::unsuspendTask(const std::string& id, std::string& error) {
+    auto rt = findRuntime(id);
+    if (!rt) { error = "任务不在运行中"; return false; }
+    {
+        std::lock_guard<std::mutex> lock(mutex_);
+        if (rt->task.status != "SUSPENDED") { error = "任务不在暂停状态"; return false; }
+    }
+    const int64_t pid = rt->pid.load();
+    if (!setProcessTreeSuspended(pid, false, error)) return false;
+    {
+        std::lock_guard<std::mutex> lock(mutex_);
+        rt->task.status = "RUNNING";
+    }
+    db_.query("UPDATE conversion_tasks SET status='RUNNING',paused_at=0 WHERE id=?", {id});
+    appendLog(rt, "INFO", "任务已恢复，继续执行当前阶段");
+    events_.publish(json{{"type", "task.status"}, {"taskId", id}, {"status", "RUNNING"}});
     return true;
 }
 

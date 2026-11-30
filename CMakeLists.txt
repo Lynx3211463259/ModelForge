@@ -56,6 +56,7 @@ add_executable(modelforge
   backend/src/download_manager.cpp
   backend/src/llama_runtime.cpp
   backend/src/offline_library.cpp
+  backend/src/ops_service.cpp
   backend/src/health_check.cpp
   backend/src/quality_service.cpp
   backend/src/watch_service.cpp

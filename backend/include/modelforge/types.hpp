@@ -81,6 +81,49 @@ struct AppSettings {
     // Optional perplexity corpus; empty means "use the built-in sample" when the
     // standard wikitext-2 test file is not present either.
     std::string pplDataset;
+
+    // ---- Operations / delivery -------------------------------------------
+    bool artifactAutoVerify = true;
+    bool artifactAutoArchive = false;
+    std::string artifactDir;
+    int artifactRetentionDays = 30;
+    // ---- Batch library operations ----------------------------------------
+    bool batchOpsEnabled = true;
+    bool batchDeleteToTrash = true;
+    std::string trashDir;
+    int trashRetentionDays = 14;
+    int batchMaxItems = 200;
+    // ---- imatrix calibration ---------------------------------------------
+    bool imatrixEnabled = true;
+    std::string llamaImatrixPath;
+    std::string imatrixDataset;
+    int imatrixContext = 512;
+    int imatrixChunks = 64;
+    // ---- GGUF metadata editing -------------------------------------------
+    bool ggufEditEnabled = true;
+    std::string ggufPythonPath;
+    std::string ggufBackupDir;
+    // ---- Storage analysis -------------------------------------------------
+    bool storageScanEnabled = true;
+    // quick (size + head/tail hash) | full (whole-file SHA256)
+    std::string storageHashMode = "quick";
+    int storageMaxFiles = 20000;
+    int duplicateMinSizeMb = 64;
+    // ---- Task lifecycle ---------------------------------------------------
+    bool allowSuspendRunning = true;
+    bool resumeFromStage = true;
+    // ---- LoRA merge -------------------------------------------------------
+    std::string mergeOutputDir;
+    std::string mergeDtype = "f16";
+    int mergeMaxMemoryGb = 16;
+    // ---- Workflow scheduler ----------------------------------------------
+    bool workflowSchedulerEnabled = true;
+    int workflowMaxConcurrent = 1;
+    int workflowDefaultRetries = 0;
+    // ---- Destructive operation guard -------------------------------------
+    bool destructiveOpsEnabled = true;
+    // When non-empty, destructive endpoints require this token in X-Ops-Token.
+    std::string opsConfirmToken;
     json toJson() const;
     static AppSettings fromJson(const json& value, const AppSettings& defaults);
 };
@@ -94,6 +137,7 @@ struct EngineCapabilities {
     bool serverAvailable = false;
     bool benchAvailable = false;
     bool pplAvailable = false;
+    bool imatrixAvailable = false;
     std::string pythonVersion;
     std::string pythonDependencyError;
     std::string convertScriptVersion;
@@ -103,6 +147,7 @@ struct EngineCapabilities {
     std::string cliPath;
     std::string benchPath;
     std::string pplPath;
+    std::string imatrixPath;
     std::vector<std::string> quantTypes;
     std::vector<std::string> conversionTypes;
     std::vector<std::string> supportedArchitectures;
@@ -127,6 +172,13 @@ struct ConversionParams {
     bool computeSha256 = true;
     bool useTempFile = false;
     bool noLazy = false;
+    // imatrix calibration: either reuse an existing matrix or generate one from
+    // a calibration text before quantization.
+    bool useImatrix = false;
+    std::string imatrixPath;
+    std::string calibrationDataset;
+    int imatrixContext = 0;
+    int imatrixChunks = 0;
     int threads = 0;
     int priority = 0;
     json extra = json::object();

@@ -471,6 +471,76 @@ CREATE TABLE IF NOT EXISTS offline_bundles (
 );
 CREATE INDEX IF NOT EXISTS idx_offline_bundles_created ON offline_bundles(created_at DESC);
 
+CREATE TABLE IF NOT EXISTS artifacts (
+  id TEXT PRIMARY KEY,
+  task_id TEXT,
+  model_id TEXT,
+  kind TEXT NOT NULL,
+  path TEXT NOT NULL,
+  size INTEGER DEFAULT 0,
+  sha256 TEXT,
+  status TEXT NOT NULL DEFAULT 'PENDING',
+  verified_at TEXT,
+  archive_path TEXT,
+  error TEXT,
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_artifacts_task ON artifacts(task_id);
+CREATE INDEX IF NOT EXISTS idx_artifacts_model ON artifacts(model_id);
+
+CREATE TABLE IF NOT EXISTS merge_jobs (
+  id TEXT PRIMARY KEY,
+  status TEXT NOT NULL,
+  progress INTEGER DEFAULT 0,
+  message TEXT,
+  request_json TEXT NOT NULL,
+  result_json TEXT,
+  logs_path TEXT,
+  error TEXT,
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS workflow_runs (
+  id TEXT PRIMARY KEY,
+  workflow_id TEXT NOT NULL,
+  status TEXT NOT NULL,
+  trigger TEXT NOT NULL DEFAULT 'manual',
+  definition_json TEXT NOT NULL,
+  results_json TEXT,
+  error TEXT,
+  started_at TEXT NOT NULL,
+  finished_at TEXT
+);
+CREATE INDEX IF NOT EXISTS idx_workflow_runs_wf ON workflow_runs(workflow_id, started_at DESC);
+
+CREATE TABLE IF NOT EXISTS workflow_node_runs (
+  id TEXT PRIMARY KEY,
+  run_id TEXT NOT NULL REFERENCES workflow_runs(id) ON DELETE CASCADE,
+  node_id TEXT NOT NULL,
+  type TEXT NOT NULL,
+  status TEXT NOT NULL,
+  progress INTEGER DEFAULT 0,
+  message TEXT,
+  output_json TEXT,
+  started_at TEXT,
+  finished_at TEXT
+);
+CREATE INDEX IF NOT EXISTS idx_workflow_node_runs_run ON workflow_node_runs(run_id);
+
+CREATE TABLE IF NOT EXISTS workflow_schedules (
+  id TEXT PRIMARY KEY,
+  workflow_id TEXT NOT NULL,
+  mode TEXT NOT NULL DEFAULT 'interval',
+  interval_sec INTEGER DEFAULT 3600,
+  cron TEXT,
+  enabled INTEGER DEFAULT 1,
+  next_run_at TEXT,
+  last_run_at TEXT,
+  created_at TEXT NOT NULL
+);
+
 INSERT OR IGNORE INTO schema_migrations(version, applied_at) VALUES (3, datetime('now'));
 
 INSERT OR IGNORE INTO schema_migrations(version, applied_at) VALUES (2, datetime('now'));
@@ -497,6 +567,10 @@ INSERT OR IGNORE INTO schema_migrations(version, applied_at) VALUES (1, datetime
         exec(std::string("ALTER TABLE ") + table + " ADD COLUMN " + column + " " + definition, ignored);
     };
     addColumn("download_tasks", "repo_type", "TEXT NOT NULL DEFAULT 'model'");
+    addColumn("conversion_tasks", "paused_at", "INTEGER DEFAULT 0");
+    addColumn("conversion_tasks", "resume_stage", "TEXT DEFAULT ''");
+    addColumn("conversion_tasks", "checkpoint_json", "TEXT DEFAULT '{}'");
+    addColumn("conversion_tasks", "imatrix_path", "TEXT DEFAULT ''");
 
     // Seed built-in profiles only when the table is empty.
     const auto countRows = query("SELECT COUNT(*) AS n FROM quantization_profiles");

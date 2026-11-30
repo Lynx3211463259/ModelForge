@@ -171,6 +171,7 @@ ProcessResult ProcessRunner::run(const ProcessOptions& options) {
         return finish();
     }
     result.started = true;
+    if (options.onStart) options.onStart(static_cast<int64_t>(process.dwProcessId));
 
     HANDLE job = CreateJobObjectW(nullptr, nullptr);
     if (job) {
@@ -310,6 +311,7 @@ ProcessResult ProcessRunner::run(const ProcessOptions& options) {
     close(outPipe[1]);
     close(errPipe[1]);
     result.started = true;
+    if (options.onStart) options.onStart(static_cast<int64_t>(pid));
 
     auto reader = [&](int fd, bool isError) {
         std::string pending;

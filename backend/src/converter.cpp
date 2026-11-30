@@ -121,11 +121,24 @@ std::vector<std::string> parseConversionTypes(const std::string& script) {
 EngineCapabilities ConverterService::detect() {
     const AppSettings s = settings_.get();
     EngineCapabilities caps;
+    std::error_code ec;
     caps.convertScriptPath = s.convertScript;
     caps.quantizePath = s.quantizePath;
+    // llama-imatrix ships next to llama-quantize; allow an explicit override.
+    std::string imatrix = s.llamaImatrixPath;
+    if (imatrix.empty() && !s.quantizePath.empty()) {
+        const fs::path sibling = pathFromUtf8(s.quantizePath).parent_path() /
+#ifdef _WIN32
+            "llama-imatrix.exe";
+#else
+            "llama-imatrix";
+#endif
+        if (fs::is_regular_file(sibling, ec)) imatrix = pathToUtf8(sibling);
+    }
+    caps.imatrixPath = imatrix;
+    caps.imatrixAvailable = !imatrix.empty() && fs::is_regular_file(pathFromUtf8(imatrix), ec);
     caps.cliPath = s.llamaCliPath;
 
-    std::error_code ec;
     caps.convertScriptAvailable = !s.convertScript.empty() && fs::is_regular_file(pathFromUtf8(s.convertScript), ec);
     if (caps.convertScriptAvailable) {
         // Prefer the official release tag recorded next to the distributed binaries;
@@ -497,6 +510,21 @@ bool ConverterService::validateParams(ConversionParams& params, std::string& cod
         const bool supported = std::any_of(caps.quantTypes.begin(), caps.quantTypes.end(),
             [&](const std::string& t) { return toLower(t) == target; });
         if (!supported) { code = "QUANT_TYPE_UNSUPPORTED"; error = "当前量化工具不支持类型 " + params.quantType; return false; }
+    }
+    if (params.useImatrix) {
+        if (!settings_.get().imatrixEnabled) { code = "IMATRIX_DISABLED"; error = "imatrix 校准已在设置中关闭"; return false; }
+        if (!caps.imatrixAvailable) { code = "IMATRIX_MISSING"; error = "未找到 llama-imatrix，请在设置中配置路径"; return false; }
+        if (params.imatrixPath.empty()) {
+            const std::string dataset = !params.calibrationDataset.empty() ? params.calibrationDataset
+                                                                           : settings_.get().imatrixDataset;
+            if (dataset.empty()) { code = "IMATRIX_DATASET_REQUIRED"; error = "生成 imatrix 需要校准文本文件"; return false; }
+            if (!fs::is_regular_file(pathFromUtf8(dataset), ec)) { code = "IMATRIX_DATASET_MISSING"; error = "校准文本不存在: " + dataset; return false; }
+            params.calibrationDataset = dataset;
+        } else if (!fs::is_regular_file(pathFromUtf8(params.imatrixPath), ec)) {
+            code = "IMATRIX_MISSING"; error = "指定的 imatrix 文件不存在: " + params.imatrixPath; return false;
+        }
+        if (params.imatrixContext < 0 || params.imatrixContext > 131072) { code = "IMATRIX_CONTEXT_INVALID"; error = "imatrix 上下文超出范围"; return false; }
+        if (params.imatrixChunks < 0 || params.imatrixChunks > 4096) { code = "IMATRIX_CHUNKS_INVALID"; error = "imatrix chunks 超出范围"; return false; }
     }
     if (params.threads < 0 || params.threads > 512) { code = "INVALID_THREADS"; error = "线程数必须在 0-512 之间"; return false; }
     fs::path outDir = params.outputDir.empty() ? settings_.outputDir() : pathFromUtf8(params.outputDir);

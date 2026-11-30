@@ -4,6 +4,32 @@ All notable changes to ModelForge are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Added
+
+- Artifact delivery: `artifacts` table, automatic registration after successful
+  tasks, SHA256 verification, background ZIP bundles (GGUF + report +
+  SHA256SUMS), download, retry and deletion, plus an Artifacts page.
+- Model library batch operations (tag/move/delete with trash support) and a
+  space view grouped by directory, size bucket or tag.
+- Storage analysis: duplicate detection by size + quick/full hash, reclaimable
+  space, per-root totals and orphan GGUF reporting.
+- imatrix calibration stage (`llama-imatrix`), optional reuse of an existing
+  matrix, pass-through to `llama-quantize`, and artifact registration.
+- GGUF metadata editing for existing fixed-size scalar fields through
+  `gguf_set_metadata.py`, with backup, dry-run, post-write verification and
+  rollback (both automatic and manual endpoint).
+- Running-task suspend/resume by suspending the child process tree (Windows
+  threads, POSIX SIGSTOP/SIGCONT), exposed in Tasks.
+- Settings for artifact/batch/trash/imatrix/GGUF/storage/suspend/merge/workflow
+  behaviour and an optional `X-Ops-Token` guard for destructive operations.
+
+### Notes
+
+- LoRA merge and workflow DAG scheduling are not implemented yet; their settings
+  and tables are reserved for the next iteration.
+
 ## [1.1.0-beta.2] - 2026-11-25
 
 ### Added

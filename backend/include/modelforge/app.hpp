@@ -12,6 +12,7 @@
 #include "modelforge/quality_service.hpp"
 #include "modelforge/settings.hpp"
 #include "modelforge/system_service.hpp"
+#include "modelforge/ops_service.hpp"
 #include "modelforge/task_manager.hpp"
 #include "modelforge/watch_service.hpp"
 #include "modelforge/ws_server.hpp"
@@ -54,6 +55,7 @@ private:
     std::unique_ptr<EventHub> events_;
     std::unique_ptr<TaskManager> tasks_;
     std::unique_ptr<SystemService> system_;
+    std::unique_ptr<OperationsService> ops_;
     std::unique_ptr<DownloadManager> downloads_;
     std::unique_ptr<LlamaRuntimeService> llama_;
     std::unique_ptr<QualityService> quality_;

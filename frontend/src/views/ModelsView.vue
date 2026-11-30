@@ -24,6 +24,92 @@ const batchPaths = ref('')
 const importing = ref(false)
 const importSummary = ref<{ models: Model[]; errors: any[] } | null>(null)
 const dirPickerOpen = ref(false)
+const selectedIds = ref<string[]>([])
+const spaceOpen = ref(false)
+const spaceGroup = ref('dir')
+const spaceData = ref<any>(null)
+const movePickerOpen = ref(false)
+
+function toggleSelect(id: string) {
+  selectedIds.value = selectedIds.value.includes(id)
+    ? selectedIds.value.filter((item) => item !== id)
+    : [...selectedIds.value, id]
+}
+function selectAllFiltered() {
+  selectedIds.value = filtered.value.map((item) => item.id)
+}
+function clearSelection() {
+  selectedIds.value = []
+}
+function opsHeaders(): Record<string, string> {
+  const token = sessionStorage.getItem('modelforge.opsToken') || ''
+  return token ? { 'X-Ops-Token': token } : {}
+}
+async function batchCall(path: string, payload: unknown) {
+  try {
+    return await api.postWithHeaders<any>(path, payload, opsHeaders())
+  } catch (error: any) {
+    if (error?.code === 'OPS_TOKEN_REQUIRED') {
+      const token = window.prompt(t('该操作需要设置中的确认令牌，请输入 X-Ops-Token：'))
+      if (token) {
+        sessionStorage.setItem('modelforge.opsToken', token)
+        return await api.postWithHeaders<any>(path, payload, { 'X-Ops-Token': token })
+      }
+    }
+    throw error
+  }
+}
+async function batchTag() {
+  const value = window.prompt(t('输入要添加的标签（多个用逗号分隔）；留空则只移除。'))
+  if (value === null) return
+  const add = value.split(',').map((item) => item.trim()).filter(Boolean)
+  try {
+    await batchCall('/api/v1/models/batch', { action: 'tag', ids: selectedIds.value, add, remove: [] })
+    app.toast('success', t('已更新 {0} 个模型的标签', [selectedIds.value.length]))
+    clearSelection()
+    await load()
+  } catch (error) {
+    app.fromError(error, t('批量标签失败'))
+  }
+}
+async function batchDelete() {
+  if (!window.confirm(t('删除选中的 {0} 个模型？', [selectedIds.value.length]))) return
+  const deleteFiles = window.confirm(t('是否同时删除磁盘文件？选择“取消”只删除记录。'))
+  try {
+    const result = await batchCall('/api/v1/models/batch', { action: 'delete', ids: selectedIds.value, deleteFiles })
+    app.toast('success', t('已删除 {0} 个模型', [result.deleted?.length || 0]), t('失败 {0} 个', [result.failed?.length || 0]))
+    clearSelection()
+    await load()
+  } catch (error) {
+    app.fromError(error, t('批量删除失败'))
+  }
+}
+async function openMovePicker() {
+  if (!selectedIds.value.length) return
+  movePickerOpen.value = true
+}
+async function onMoveTarget(targetDir: string) {
+  if (!targetDir) return
+  try {
+    const result = await batchCall('/api/v1/models/batch', { action: 'move', ids: selectedIds.value, targetDir })
+    app.toast('success', t('已移动 {0} 个模型', [result.moved?.length || 0]), t('失败 {0} 个', [result.failed?.length || 0]))
+    clearSelection()
+    await load()
+  } catch (error) {
+    app.fromError(error, t('批量移动失败'))
+  }
+}
+async function openSpace() {
+  spaceOpen.value = true
+  await loadSpace()
+}
+async function loadSpace() {
+  try {
+    spaceData.value = await api.get<any>(`/api/v1/model-stats?groupBy=${spaceGroup.value}`)
+  } catch (error) {
+    app.fromError(error, t('加载空间统计失败'))
+  }
+}
 
 function onImportDirectory(path: string) {
   if (batchMode.value) {
@@ -192,8 +278,21 @@ onMounted(async () => {
         <Icon name="star" :size="12" /> {{ t('仅收藏') }}
       </button>
       <span class="small muted">{{ t('{0} 个结果', [filtered.length]) }}</span>
+      <button class="chip" @click="selectAllFiltered">{{ t('全选结果') }}</button>
+      <button class="chip" @click="openSpace"><Icon name="layers" :size="12" /> {{ t('空间视图') }}</button>
       <div class="toolbar-spacer"></div>
       <span class="tag"><Icon name="info" :size="10" style="margin-right: 4px" /> {{ t('本地优先模式') }}</span>
+    </div>
+
+    <div v-if="selectedIds.length" class="notice info" style="margin-bottom: 12px">
+      <Icon name="check" :size="14" class="notice-icon" />
+      <div style="flex: 1">{{ t('已选择 {0} 个模型', [selectedIds.length]) }}</div>
+      <div class="btn-row" style="gap: 6px">
+        <button class="btn btn-sm" @click="batchTag">{{ t('标签') }}</button>
+        <button class="btn btn-sm" @click="openMovePicker">{{ t('移动') }}</button>
+        <button class="btn btn-sm btn-danger" @click="batchDelete">{{ t('删除') }}</button>
+        <button class="btn btn-sm btn-ghost" @click="clearSelection">{{ t('清除') }}</button>
+      </div>
     </div>
 
     <div v-if="loading" class="loading-panel"><span class="spinner"></span> {{ t('正在读取模型库…') }}</div>
@@ -207,6 +306,7 @@ onMounted(async () => {
     <div v-else class="grid grid-3">
       <article v-for="model in filtered" :key="model.id" class="card model-card">
         <div class="model-card-top">
+          <input type="checkbox" style="margin-right: 4px" :checked="selectedIds.includes(model.id)" @click.stop @change="toggleSelect(model.id)" />
           <div class="model-avatar">{{ shortArchitecture(model) }}</div>
           <div style="min-width: 0; flex: 1">
             <div class="model-name truncate">{{ model.name }}</div>
@@ -365,4 +465,21 @@ onMounted(async () => {
       </template>
     </AppModal>
   </div>
+
+    <DirectoryPicker v-model="movePickerOpen" :title="t('选择批量移动目标目录')" @select="onMoveTarget" />
+
+    <AppModal v-model="spaceOpen" :title="t('模型库空间视图')" :subtitle="t('按目录、体积或标签聚合统计。')" :wide="true">
+      <div class="toolbar" style="margin-bottom: 10px">
+        <select v-model="spaceGroup" class="select" style="width: 180px" @change="loadSpace">
+          <option value="dir">{{ t('按目录') }}</option>
+          <option value="size">{{ t('按体积区间') }}</option>
+          <option value="tag">{{ t('按标签') }}</option>
+        </select>
+        <span class="small muted" v-if="spaceData">{{ t('总计 {0} · {1} 个模型', [humanBytes(spaceData.totalBytes), spaceData.modelCount]) }}</span>
+      </div>
+      <div v-for="group in spaceData?.groups || []" :key="group.key" class="kv" style="align-items: flex-start">
+        <span class="mono tiny" style="word-break: break-all">{{ group.key }}</span>
+        <span>{{ humanBytes(group.bytes) }} · {{ group.count }}</span>
+      </div>
+    </AppModal>
 </template>

@@ -74,11 +74,12 @@ async function saveConcurrency() {
   }
 }
 
-async function action(task: Task, name: 'cancel' | 'pause' | 'resume' | 'retry') {
+async function action(task: Task, name: 'cancel' | 'pause' | 'resume' | 'retry' | 'suspend' | 'unsuspend') {
   try {
     const result = await api.post<Task>(`/api/v1/conversions/${task.id}/${name}`)
     const actionLabel = name === 'cancel' ? t('请求取消') : name === 'pause' ? t('暂停')
-      : name === 'resume' ? t('恢复') : t('重新创建')
+      : name === 'resume' ? t('恢复') : name === 'suspend' ? t('暂停运行')
+      : name === 'unsuspend' ? t('继续运行') : t('重新创建')
     app.toast('success', t('任务已{0}', [actionLabel]))
     if (name === 'retry' && result?.id) app.toast('info', t('新任务已创建'), result.id)
     await load()
@@ -174,7 +175,7 @@ function tone(task: Task) {
   if (task.status === 'SUCCEEDED') return 'success'
   if (task.status === 'FAILED') return 'danger'
   if (task.status === 'RUNNING') return 'active'
-  if (task.status === 'PAUSED') return 'warning'
+  if (task.status === 'PAUSED' || task.status === 'SUSPENDED') return 'warning'
   return 'muted'
 }
 
@@ -269,6 +270,8 @@ onUnmounted(() => {
                 <div class="table-actions">
                   <button v-if="task.status === 'QUEUED'" class="icon-btn" :title="t('暂停')" @click="action(task, 'pause')"><Icon name="pause" :size="12" /></button>
                   <button v-if="task.status === 'PAUSED'" class="icon-btn" :title="t('恢复')" @click="action(task, 'resume')"><Icon name="play" :size="12" /></button>
+                  <button v-if="task.status === 'RUNNING'" class="icon-btn" :title="t('暂停运行（挂起子进程）')" @click="action(task, 'suspend')"><Icon name="pause" :size="12" /></button>
+                  <button v-if="task.status === 'SUSPENDED'" class="icon-btn" :title="t('继续运行')" @click="action(task, 'unsuspend')"><Icon name="play" :size="12" /></button>
                   <button v-if="['RUNNING','QUEUED'].includes(task.status)" class="icon-btn" :title="t('取消')" @click="action(task, 'cancel')"><Icon name="stop" :size="12" /></button>
                   <button v-if="['FAILED','CANCELED'].includes(task.status)" class="icon-btn" :title="t('重试')" @click="action(task, 'retry')"><Icon name="retry" :size="12" /></button>
                   <button class="icon-btn" :title="t('日志')" @click="openDetail(task)"><Icon name="terminal" :size="12" /></button>

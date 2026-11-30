@@ -173,6 +173,52 @@ export interface Settings {
   watchIntervalSec: number
   watchAutoConvert: boolean
   watchPresetId: string
+  artifactAutoVerify: boolean
+  artifactAutoArchive: boolean
+  artifactDir: string
+  artifactRetentionDays: number
+  batchOpsEnabled: boolean
+  batchDeleteToTrash: boolean
+  trashDir: string
+  trashRetentionDays: number
+  batchMaxItems: number
+  imatrixEnabled: boolean
+  llamaImatrixPath: string
+  imatrixDataset: string
+  imatrixContext: number
+  imatrixChunks: number
+  ggufEditEnabled: boolean
+  ggufPythonPath: string
+  ggufBackupDir: string
+  storageScanEnabled: boolean
+  storageHashMode: string
+  storageMaxFiles: number
+  duplicateMinSizeMb: number
+  allowSuspendRunning: boolean
+  resumeFromStage: boolean
+  mergeOutputDir: string
+  mergeDtype: string
+  mergeMaxMemoryGb: number
+  workflowSchedulerEnabled: boolean
+  workflowMaxConcurrent: number
+  workflowDefaultRetries: number
+  destructiveOpsEnabled: boolean
+  opsConfirmToken: string
+}
+
+export interface Artifact {
+  id: string
+  task_id: string
+  model_id: string
+  kind: string
+  path: string
+  size: number
+  sha256: string
+  status: string
+  archive_path: string
+  error: string
+  created_at: string
+  updated_at: string
 }
 
 

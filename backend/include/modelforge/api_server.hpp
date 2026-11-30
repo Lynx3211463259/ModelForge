@@ -7,6 +7,7 @@
 #include "modelforge/llama_runtime.hpp"
 #include "modelforge/offline_library.hpp"
 #include "modelforge/openapi.hpp"
+#include "modelforge/ops_service.hpp"
 #include "modelforge/quality_service.hpp"
 #include "modelforge/settings.hpp"
 #include "modelforge/system_service.hpp"
@@ -26,7 +27,7 @@ public:
     ApiServer(SettingsService& settings, ConverterService& converter, TaskManager& tasks,
               SystemService& system, DownloadManager& downloads, LlamaRuntimeService& llama,
               QualityService& quality, WatchService& watch, EventHub& events, WsServer& ws, UpdateService& update,
-              OfflineLibrary& library, HealthCheckService& health);
+              OfflineLibrary& library, HealthCheckService& health, OperationsService& ops);
     ~ApiServer();
 
     bool prepare(std::string& error);
@@ -54,6 +55,7 @@ private:
     UpdateService& update_;
     OfflineLibrary& library_;
     HealthCheckService& health_;
+    OperationsService& ops_;
     int actualPort_ = 0;
     std::string portFallbackReason_;
     std::unique_ptr<httplib::Server> server_;
@@ -67,6 +69,8 @@ private:
     void registerLabRoutes();
     void registerGgufRoutes();
     void registerWorkflowRoutes();
+    void registerOpsRoutes();
+    bool requireOpsToken(const httplib::Request& req, httplib::Response& res) const;
     void registerSettingsRoutes();
     void registerDownloadRoutes();
     void registerHuggingFaceRoutes();

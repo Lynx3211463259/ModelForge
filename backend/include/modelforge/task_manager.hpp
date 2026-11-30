@@ -28,6 +28,8 @@ public:
     json getTask(const std::string& id);
     bool cancelTask(const std::string& id, std::string& error);
     bool pauseTask(const std::string& id, std::string& error);
+    bool suspendTask(const std::string& id, std::string& error);
+    bool unsuspendTask(const std::string& id, std::string& error);
     bool resumeTask(const std::string& id, std::string& error);
     bool removeTask(const std::string& id, bool deleteLogs, std::string& error);
     bool setPriority(const std::string& id, int priority, std::string& error);
@@ -39,6 +41,9 @@ public:
     json resources(const std::string& id);
     json queueStats();
     void setConcurrency(int value);
+    // Invoked after a task reaches SUCCEEDED so downstream registries (artifacts)
+    // can record the produced file without coupling TaskManager to them.
+    void setCompletionHook(std::function<void(const std::string&)> hook);
     std::string errorSuggestion(const std::string& code) const;
 
 private:
@@ -46,6 +51,7 @@ private:
         TaskRecord task;
         std::atomic<bool> cancel{false};
         std::atomic<bool> cancelRequested{false};
+        std::atomic<int64_t> pid{0};
         int64_t logSeq = 0;
         std::string stageDetail;
         uint64_t processedBytes = 0;
@@ -69,6 +75,7 @@ private:
     std::atomic<bool> stop_{false};
     std::atomic<bool> schedulerOwned_{false};
     bool reconciled_ = false;
+    std::function<void(const std::string&)> completionHook_;
     int running_ = 0;
 #ifdef _WIN32
     void* schedulerLockHandle_ = nullptr;

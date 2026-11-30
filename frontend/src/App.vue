@@ -32,6 +32,13 @@ const navGroups = computed(() => [
     ]
   },
   {
+    label: 'Delivery',
+    items: [
+      { to: '/artifacts', icon: 'download', label: t('产物交付') },
+      { to: '/storage', icon: 'layers', label: t('存储分析') }
+    ]
+  },
+  {
     label: 'Platform',
     items: [
       { to: '/workflows', icon: 'workflows', label: t('工作流') },

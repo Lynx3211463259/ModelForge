@@ -16,6 +16,78 @@ const manualPath = ref('')
 const loading = ref(false)
 const info = ref<Record<string, any> | null>(null)
 const tab = ref<'metadata' | 'tensors' | 'edit'>('metadata')
+const editKey = ref('')
+const editValue = ref('')
+const editBusy = ref('')
+const editResult = ref<any>(null)
+const lastBackup = ref('')
+
+const editableKeys = computed(() => metadataEntries.value
+  .filter(([, value]) => value === null || ['string', 'number', 'boolean'].includes(typeof value))
+  .map(([key]) => key))
+
+function opsHeaders(): Record<string, string> {
+  const token = sessionStorage.getItem('modelforge.opsToken') || ''
+  return token ? { 'X-Ops-Token': token } : {}
+}
+async function opsRequest(path: string, body: unknown, method: 'PATCH' | 'POST' = 'PATCH') {
+  const call = () => method === 'PATCH'
+    ? api.patchWithHeaders<any>(path, body, opsHeaders())
+    : api.postWithHeaders<any>(path, body, opsHeaders())
+  try {
+    return await call()
+  } catch (error: any) {
+    if (error?.code === 'OPS_TOKEN_REQUIRED') {
+      const token = window.prompt(t('该操作需要设置中的确认令牌，请输入 X-Ops-Token：'))
+      if (token) {
+        sessionStorage.setItem('modelforge.opsToken', token)
+        return method === 'PATCH'
+          ? api.patchWithHeaders<any>(path, body, { 'X-Ops-Token': token })
+          : api.postWithHeaders<any>(path, body, { 'X-Ops-Token': token })
+      }
+    }
+    throw error
+  }
+}
+function pickEdit(key: string, value: any) {
+  editKey.value = key
+  editValue.value = typeof value === 'string' ? value : String(value)
+}
+async function saveMetadata(dryRun: boolean) {
+  if (!editKey.value) { app.toast('warning', t('请选择要编辑的字段')); return }
+  editBusy.value = dryRun ? 'dry' : 'save'
+  try {
+    const result = await opsRequest('/api/v1/gguf/metadata', {
+      path: path.value, key: editKey.value, value: editValue.value, dryRun
+    })
+    editResult.value = result
+    if (!dryRun) {
+      lastBackup.value = result.backup || ''
+      app.toast('success', t('元数据已写入并校验'), t('备份：{0}', [result.backup || '—']))
+      await inspect()
+    } else {
+      app.toast('success', t('干运行通过'), t('旧值：{0}', [String(result.oldValue)]))
+    }
+  } catch (error) {
+    app.fromError(error, t(dryRun ? '干运行失败' : '写入元数据失败'))
+  } finally {
+    editBusy.value = ''
+  }
+}
+async function rollback() {
+  if (!lastBackup.value) return
+  if (!window.confirm(t('用备份覆盖当前文件？当前修改会丢失。'))) return
+  editBusy.value = 'rollback'
+  try {
+    await opsRequest('/api/v1/gguf/metadata/rollback', { path: path.value, backupPath: lastBackup.value }, 'POST')
+    app.toast('success', t('已回滚到备份'))
+    await inspect()
+  } catch (error) {
+    app.fromError(error, t('回滚失败'))
+  } finally {
+    editBusy.value = ''
+  }
+}
 
 const path = computed(() => manualPath.value.trim() || completed.value.find((item) => item.id === selectedTaskId.value)?.outputPath || '')
 const metadataEntries = computed(() => Object.entries(info.value?.metadata || {}))
@@ -71,7 +143,7 @@ onMounted(async () => {
     <div class="page-intro">
       <div>
         <h1 class="page-title">{{ t('GGUF 检查器') }}</h1>
-        <p class="page-subtitle">{{ t('读取真实 GGUF 头、元数据与张量信息。当前 C++ 版本只读，避免不安全地重写文件。') }}</p>
+        <p class="page-subtitle">{{ t('读取真实 GGUF 头、元数据与张量信息；固定长度标量字段支持安全写回（自动备份、写后校验与回滚）。') }}</p>
       </div>
       <div class="page-actions">
         <span class="badge no-dot" :class="info?.valid ? 'success' : 'muted'">{{ t('{0}', [info ? (info.valid ? t('结构有效') : t('结构无效')) : t('未检查')]) }}</span>
@@ -127,7 +199,7 @@ onMounted(async () => {
             <button class="tab" :class="{ active: tab === 'tensors' }" @click="tab = 'tensors'">{{ t('张量') }}</button>
             <button class="tab" :class="{ active: tab === 'edit' }" @click="tab = 'edit'">{{ t('编辑能力') }}</button>
           </div>
-          <div class="card-header-actions"><span class="tag">READ ONLY</span></div>
+          <div class="card-header-actions"><span class="tag">SCALAR SAFE EDIT</span></div>
         </div>
 
         <div v-if="tab === 'metadata'" class="card-body flush table-wrap">
@@ -159,18 +231,46 @@ onMounted(async () => {
         </div>
 
         <div v-else class="card-body">
-          <div class="notice warning">
-            <Icon name="warning" :size="14" class="notice-icon" />
-            <div>
-              <strong>{{ t('元数据编辑在第一个 C++ 版本中未开放。') }}</strong>
-              {{ t('GGUF 的文本元数据位于张量数据之前；修改字段长度会移动数据区偏移和对齐。安全实现必须先完整解析所有元数据类型、重写头部并重新校验张量偏移。为了避免损坏模型，ModelForge 当前只读，并明确返回') }} <span class="mono">GGUF_EDIT_READ_ONLY</span>。
+          <div class="notice info">
+            <Icon name="info" :size="14" class="notice-icon" />
+            <div>{{ t('仅支持修改已存在的固定长度标量字段（整数、浮点、布尔、固定宽度字符串）。写入前自动备份，写入后重新解析校验，失败自动回滚；不改变张量数据与偏移。') }}</div>
+          </div>
+          <div class="grid grid-2" style="gap: 8px 14px; margin-top: 12px">
+            <div class="field">
+              <label class="field-label">{{ t('字段') }}</label>
+              <select v-model="editKey" class="select">
+                <option value="">{{ t('选择元数据字段') }}</option>
+                <option v-for="key in editableKeys" :key="key" :value="key">{{ key }}</option>
+              </select>
+            </div>
+            <div class="field">
+              <label class="field-label">{{ t('新值') }}</label>
+              <input v-model="editValue" class="input mono" />
             </div>
           </div>
-          <div class="section-label">{{ t('建议的安全流程') }}</div>
-          <div class="timeline">
-            <div class="timeline-item"><span class="timeline-dot info"></span><div class="timeline-event">{{ t('复制原始 GGUF 到独立路径，保留校验值。') }}</div></div>
-            <div class="timeline-item"><span class="timeline-dot info"></span><div class="timeline-event">{{ t('使用受支持的 GGUF 工具修改可安全编辑的文本元数据。') }}</div></div>
-            <div class="timeline-item"><span class="timeline-dot info"></span><div class="timeline-event">{{ t('回到本页面重新检查魔数、版本、元数据与张量数量。') }}</div></div>
+          <div class="page-actions" style="margin-top: 10px">
+            <button class="btn" :disabled="!!editBusy || !editKey" @click="saveMetadata(true)">{{ t('干运行') }}</button>
+            <button class="btn btn-primary" :disabled="!!editBusy || !editKey" @click="saveMetadata(false)">
+              <span v-if="editBusy === 'save'" class="spinner"></span>{{ t('备份并写入') }}
+            </button>
+            <button v-if="lastBackup" class="btn" :disabled="!!editBusy" @click="rollback">{{ t('回滚到备份') }}</button>
+          </div>
+          <div v-if="editResult" class="notice" style="margin-top: 10px; display: block">
+            <div class="kv"><span>{{ t('字段') }}</span><span class="mono">{{ editResult.key }}</span></div>
+            <div class="kv"><span>{{ t('旧值') }}</span><span class="mono">{{ formatValue(editResult.oldValue) }}</span></div>
+            <div v-if="editResult.newValue !== undefined" class="kv"><span>{{ t('新值') }}</span><span class="mono">{{ formatValue(editResult.newValue) }}</span></div>
+            <div v-if="editResult.backup" class="kv"><span>{{ t('备份') }}</span><span class="mono tiny" style="word-break: break-all">{{ editResult.backup }}</span></div>
+          </div>
+          <div class="section-label">{{ t('从元数据表选择字段') }}</div>
+          <div class="table-wrap" style="max-height: 240px; overflow: auto">
+            <table class="table">
+              <tbody>
+                <tr v-for="[key, value] in metadataEntries" :key="key" style="cursor: pointer" @click="pickEdit(key, value)">
+                  <td class="mono tiny strong" style="word-break: break-all">{{ key }}</td>
+                  <td class="mono tiny">{{ formatValue(value) }}</td>
+                </tr>
+              </tbody>
+            </table>
           </div>
         </div>
       </div>
